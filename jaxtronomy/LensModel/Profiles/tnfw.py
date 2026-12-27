@@ -184,7 +184,7 @@ class TNFW(LensProfileBase):
         :param r_trunc: truncation radius (angular units)
         :return: M(<r)
         """
-        x = r * Rs**-1
+        x = r / Rs
         x = jnp.maximum(x, TNFW._s)
         tau = r_trunc / Rs
         t2 = tau**2
