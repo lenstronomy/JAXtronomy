@@ -42,7 +42,7 @@ def polar2cart(r, phi, center):
     phi = jnp.asarray(phi, dtype=float)
     x = r * jnp.cos(phi)
     y = r * jnp.sin(phi)
-    return x - center[0], y - center[1]
+    return x + center[0], y + center[1]
 
 
 @jit
