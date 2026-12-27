@@ -98,7 +98,7 @@ class TestLensEquationSolver(object):
             sourcePos_y,
             kwargs_lens_list,
             min_distance=min_distance,
-            search_window=0.04,
+            search_window=0.08,
             precision_limit=10 ** (-10),
             num_iter_max=100,
             initial_guess_cut=True,
