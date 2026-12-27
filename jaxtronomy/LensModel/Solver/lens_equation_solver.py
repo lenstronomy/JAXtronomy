@@ -658,7 +658,7 @@ class LensEquationSolver(object):
         y_center=0,
         num_random=0,
         magnification_limit=None,
-        initial_guess_cut=False,
+        initial_guess_cut=True,
         verbose=False,
     ):
         """
