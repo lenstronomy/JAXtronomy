@@ -181,6 +181,9 @@ class LensEquationSolver(object):
             num_iter_max,
             min_distance=min_distance,
         )
+        x_mins = np.asarray(x_mins)
+        y_mins = np.asarray(y_mins)
+        solver_precision = np.asarray(solver_precision)
         # only select iterative results that match the precision limit
         x_mins = x_mins[solver_precision <= precision_limit]
         y_mins = y_mins[solver_precision <= precision_limit]
@@ -192,7 +195,6 @@ class LensEquationSolver(object):
             mag = np.abs(self.lensModel.magnification(x_mins, y_mins, kwargs_lens))
             x_mins = x_mins[mag >= magnification_limit]
             y_mins = y_mins[mag >= magnification_limit]
-        self.lensModel.set_dynamic()
         return x_mins, y_mins
 
     def candidate_solutions(
@@ -222,15 +224,14 @@ class LensEquationSolver(object):
             units of angles, related ray-traced source displacements and pixel width
         :raises: AttributeError, KeyError
         """
-        kwargs_lens = self.lensModel.set_static(kwargs_lens)
         # compute number of pixels to cover the search window with the required min_distance
-        num_pix = int(search_window / min_distance) + 1
+        num_pix = int(round(search_window / min_distance) + 0.5)
         x_grid, y_grid = util.make_grid(num_pix, min_distance)
         x_grid += x_center
         y_grid += y_center
         # ray-shoot to find the relative distance to the required source position for each grid point
         x_mapped, y_mapped = self.lensModel.ray_shooting(x_grid, y_grid, kwargs_lens)
-        absmapped = util.displaceAbs(x_mapped, y_mapped, sourcePos_x, sourcePos_y)
+        absmapped = np.asarray(util.displaceAbs(x_mapped, y_mapped, sourcePos_x, sourcePos_y))
         # select minima in the grid points and select grid points that do not deviate more than the
         # width of the grid point to a solution of the lens equation
         x_mins, y_mins, delta_map = util.local_minima_2d(absmapped, x_grid, y_grid)
@@ -726,17 +727,12 @@ class LensEquationSolver(object):
         if len(x_mins) <= 1:
             return x_mins, y_mins
 
-        """
-        TODO: Re-add this block of code when jaxtronomy implements multi plane support.
         if self.lensModel.multi_plane:
             arrival_time = self.lensModel.arrival_time(x_mins, y_mins, kwargs_lens)
         else:
-            fermat_pot = self.lensModel.fermat_potential(x_mins, y_mins, kwargs_lens)
-            arrival_time = fermat_pot
-        """
+            arrival_time = self.lensModel.fermat_potential(x_mins, y_mins, kwargs_lens)
 
-        fermat_pot = self.lensModel.fermat_potential(x_mins, y_mins, kwargs_lens)
-        arrival_time = fermat_pot
+        arrival_time = np.asarray(arrival_time)
         idx = np.argsort(arrival_time)
         x_mins = np.array(x_mins)[idx]
         y_mins = np.array(y_mins)[idx]
