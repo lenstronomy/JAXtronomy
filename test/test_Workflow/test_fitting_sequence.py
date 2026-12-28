@@ -976,7 +976,7 @@ class TestFittingSequence(object):
             kwargs_result["kwargs_lens"][0]["theta_E"], 1, decimal=2
         )
 
-    def test_jaxopt_minimizer(self):
+    def test_optax_and_numpyro(self):
         # data specifics
         background_rms = 0.005  #  background noise per pixel
         exp_time = 100.0  #  exposure time (arbitrary units, flux per pixel is in units #photons/exp_time unit)
@@ -1299,11 +1299,167 @@ class TestFittingSequence(object):
             "tolerance": 0.01,
             "sigma_scale": 1,
         }
-        fitting_kwargs_list_jaxopt = [["optax", optax_kwargs]]
-        chain_list = fitting_seq.fit_sequence(fitting_kwargs_list_jaxopt)
+        fitting_kwargs_list_optax = [["optax", optax_kwargs]]
+        chain_list = fitting_seq.fit_sequence(fitting_kwargs_list_optax)
         npt.assert_almost_equal(
             kwargs_result["kwargs_lens"][0]["theta_E"], 0.66, decimal=1
         )
+
+        # run NUTS without pre-computed covariance from MCMC
+        nuts_kwargs = {
+            "n_burn": 20,
+            "n_run": 20,
+            "chains_per_batch": 1,
+            "num_batches": 1,
+            "init_strategy": "sample",
+            "max_tree_depth": 5,
+            "step_size": 0.2,
+            "adapt_step_size": False,
+            "target_acceptance_prob": 0.7,
+            "use_mcmc_covariance_matrix": True,
+            "adapt_mass_matrix": False,
+            "sigma_scale": 1.0,
+            "use_bounded_distribution": True,
+            "rng_seed": None,
+        }
+        fitting_kwargs_list_nuts = [["NUTS", nuts_kwargs]]
+        chain_list = fitting_seq.fit_sequence(fitting_kwargs_list_nuts)
+
+        # run again this time with pre-computed MCMC
+        nuts_kwargs["init_strategy"] = "mean"
+        mcmc_kwargs = {
+            "n_burn": 20,
+            "n_run": 10,
+            "n_walkers": 64,
+            "sigma_scale": 1.0,
+            "flatten_chains": False,
+        }
+        fitting_kwargs_list_nuts = [["MCMC", mcmc_kwargs], ["NUTS", nuts_kwargs]]
+        chain_list = fitting_seq.fit_sequence(fitting_kwargs_list_nuts)
+
+
+    def test_all_kwargs2args(self):
+        # data specifics
+        background_rms = 0.005  #  background noise per pixel
+        exp_time = 100.0  #  exposure time (arbitrary units, flux per pixel is in units #photons/exp_time unit)
+        num_pix = 60  #  cutout pixel size per axis
+        pixel_scale = 0.11  #  pixel size in arcsec (area per pixel = pixel_scale**2)
+
+        # generate the coordinate grid and image properties (we only read out the relevant lines we need)
+        _, _, ra_at_xy_0, dec_at_xy_0, _, _, transform_pix2coord, _ = (
+            util.make_grid_with_coordtransform(
+                num_pix=num_pix,
+                delta_pix=pixel_scale,
+                center_ra=0,
+                center_dec=0,
+                subgrid_res=1,
+                inverse=False,
+            )
+        )
+
+        kwargs_data = {
+            "background_rms": background_rms,  # rms of background noise
+            "exposure_time": exp_time,  # exposure time (or a map per pixel)
+            "ra_at_xy_0": ra_at_xy_0,  # RA at (0,0) pixel
+            "dec_at_xy_0": dec_at_xy_0,  # DEC at (0,0) pixel
+            "transform_pix2angle": transform_pix2coord,  # matrix to translate shift in pixel in shift in relative RA/DEC (2x2 matrix). Ma
+            "image_data": np.zeros((num_pix, num_pix))
+        }
+        kwargs_psf = {"psf_type": "NONE"}
+        kwargs_numerics = {
+            "supersampling_factor": 1,
+            "supersampling_convolution": False,
+        }
+
+        fixed_lens = []
+        kwargs_lens_init = []
+        kwargs_lens_sigma = []
+        kwargs_lower_lens = []
+        kwargs_upper_lens = []
+
+        kwargs_lens_init.append(
+            {
+                "gamma1": 0.05,
+                "gamma2": -0.05,
+            }
+        )
+        kwargs_lens_sigma.append(
+            {"gamma1": 0.01, "gamma2": 0.01}
+        )
+        kwargs_lower_lens.append(
+            {"gamma1": -0.01, "gamma2": -0.01}
+        )
+        kwargs_upper_lens.append(
+            {"gamma1": 0.01, "gamma2": 0.01}
+        )
+
+        fixed_lens.append({"ra_0": 0, "dec_0": 0})
+
+        lens_params = [
+            kwargs_lens_init,
+            kwargs_lens_sigma,
+            fixed_lens,
+            kwargs_lower_lens,
+            kwargs_upper_lens,
+        ]
+
+        fixed_source = []
+        kwargs_source_init = []
+        kwargs_source_sigma = []
+        kwargs_lower_source = []
+        kwargs_upper_source = []
+
+        source_params = [
+            kwargs_source_init,
+            kwargs_source_sigma,
+            fixed_source,
+            kwargs_lower_source,
+            kwargs_upper_source,
+        ]
+
+        fixed_lens_light = []
+        kwargs_lens_light_init = []
+        kwargs_lens_light_sigma = []
+        kwargs_lower_lens_light = []
+        kwargs_upper_lens_light = []
+
+        lens_light_params = [
+            kwargs_lens_light_init,
+            kwargs_lens_light_sigma,
+            fixed_lens_light,
+            kwargs_lower_lens_light,
+            kwargs_upper_lens_light,
+        ]
+
+        kwargs_params = {
+            "lens_model": lens_params,
+            "source_model": source_params,
+            "lens_light_model": lens_light_params,
+        }
+
+        kwargs_model = {
+            "lens_model_list": ["SHEAR"],
+            "source_light_model_list": [],
+            "lens_light_model_list": [],
+        }
+
+        multi_band_list = [[kwargs_data, kwargs_psf, kwargs_numerics]]
+
+        kwargs_data_joint = {
+            "multi_band_list": multi_band_list,
+            "multi_band_type": "single-band",
+        }
+        kwargs_constraints = copy.deepcopy(self.kwargs_constraints)
+        fitting_seq = FittingSequence(
+            kwargs_data_joint,
+            kwargs_model,
+            kwargs_constraints,
+            self.kwargs_likelihood,
+            kwargs_params,
+        )
+
+        with pytest.raises(ValueError):
+            fitting_seq.all_kwargs2args()
 
 
 if __name__ == "__main__":
