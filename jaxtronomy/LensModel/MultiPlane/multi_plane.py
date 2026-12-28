@@ -67,6 +67,11 @@ class MultiPlane(object):
         :param cosmology_sampling: bool, if True, will use sampled cosmology
         :param cosmology_model: str, name of the cosmology model to use for
         """
+        if cosmology_sampling:
+            raise ValueError("Cosmology sampling is not supported in JAXtronomy")
+        if distance_ratio_sampling:
+            raise ValueError("Distance ratio sampling is not supported in JAXtronomy")
+
         self.cosmology_sampling = cosmology_sampling
         self.cosmology_model = cosmology_model
         if cosmo is None and cosmology_model == "FlatLambdaCDM":
@@ -77,21 +82,6 @@ class MultiPlane(object):
             warnings.warn(
                 "Cosmology is provided. Make sure your cosmological model is consistent with the cosmology_model argument."
             )
-
-        if self.cosmology_sampling:
-            if distance_ratio_sampling:
-                warnings.warn(
-                    "cosmology_sampling=True and distance_ratio_sampling=True cannot be set simultaneously. "
-                    "Setting distance_ratio_sampling=False."
-                )
-                distance_ratio_sampling = False
-
-            if cosmo_interp:
-                warnings.warn(
-                    "cosmology_sampling=True and cosmo_interp=True cannot be set simultaneously. "
-                    "Setting cosmo_interp=False."
-                )
-                cosmo_interp = False
 
         self.kwargs_class = {
             "z_source": z_source,
@@ -272,179 +262,6 @@ class MultiPlane(object):
 
         return beta_x, beta_y
 
-    # NOTE: not implemented
-    # @partial(jit, static_argnums=(0, 5, 6, 8, 9))
-    # def ray_shooting_partial_comoving(
-    #    self,
-    #    x,
-    #    y,
-    #    alpha_x,
-    #    alpha_y,
-    #    z_start,
-    #    z_stop,
-    #    kwargs_lens,
-    #    include_z_start=False,
-    #    check_convention=True,
-    #    T_ij_start=None,
-    #    T_ij_end=None,
-    # ):
-    #    """Ray-tracing through parts of the cone, starting with (x,y) co-moving
-    #    distances and angles (alpha_x, alpha_y) at redshift z_start and then backwards
-    #    to redshift z_stop.
-
-    #    :param x: co-moving position [Mpc] / angle definition
-    #    :param y: co-moving position [Mpc] / angle definition
-    #    :param alpha_x: ray angle at z_start [arcsec]
-    #    :param alpha_y: ray angle at z_start [arcsec]
-    #    :param z_start: redshift of start of computation
-    #    :param z_stop: redshift where output is computed
-    #    :param kwargs_lens: lens model keyword argument list
-    #    :param include_z_start: bool, if True, includes the computation of the
-    #        deflection angle at the same redshift as the start of the ray-tracing.
-    #        ATTENTION: deflection angles at the same redshift as z_stop will be
-    #        computed! This can lead to duplications in the computation of deflection
-    #        angles.
-    #    :param check_convention: flag to check the image position convention (leave this
-    #        alone)
-    #    :param T_ij_start: transverse angular distance between the starting redshift to
-    #        the first lens plane to follow. If not set, will compute the distance each
-    #        time this function gets executed.
-    #    :param T_ij_end: transverse angular distance between the last lens plane being
-    #        computed and z_end. If not set, will compute the distance each time this
-    #        function gets executed.
-    #    :return: co-moving position (modulo angle definition) and angles at redshift
-    #        z_stop
-    #    """
-
-    #    if check_convention and not self.ignore_observed_positions:
-    #        kwargs_lens = self._convention(kwargs_lens)
-
-    #    return self._multi_plane_base.ray_shooting_partial_comoving(
-    #        x,
-    #        y,
-    #        alpha_x,
-    #        alpha_y,
-    #        z_start,
-    #        z_stop,
-    #        kwargs_lens,
-    #        include_z_start=include_z_start,
-    #        T_ij_start=T_ij_start,
-    #        T_ij_end=T_ij_end,
-    #    )
-
-    # NOTE: not implemented
-    # def ray_shooting_partial(
-    #    self,
-    #    theta_x,
-    #    theta_y,
-    #    alpha_x,
-    #    alpha_y,
-    #    z_start,
-    #    z_stop,
-    #    kwargs_lens,
-    #    include_z_start=False,
-    #    T_ij_start=None,
-    #    T_ij_end=None,
-    #    check_convention=True,
-    # ):
-    #    """Ray-tracing through parts of the cone, starting with (x,y) in angular units
-    #    as seen on the sky without lensing and angles (alpha_x, alpha_y) as seen at
-    #    redshift z_start and then backwards to redshift z_stop.
-
-    #    :param theta_x: angular position on the sky [arcsec]
-    #    :param theta_y: angular position on the sky [arcsec]
-    #    :param alpha_x: ray angle at z_start [arcsec]
-    #    :param alpha_y: ray angle at z_start [arcsec]
-    #    :param z_start: redshift of start of computation
-    #    :param z_stop: redshift where output is computed
-    #    :param kwargs_lens: lens model keyword argument list
-    #    :param include_z_start: bool, if True, includes the computation of the
-    #        deflection angle at the same redshift as the start of the ray-tracing.
-    #        ATTENTION: deflection angles at the same redshift as z_stop will be computed
-    #        always! This can lead to duplications in the computation of deflection
-    #        angles.
-    #    :param T_ij_start: transverse angular distance between the starting redshift to
-    #        the first lens plane to follow. If not set, will compute the distance each
-    #        time this function gets executed.
-    #    :param T_ij_end: transverse angular distance between the last lens plane being
-    #        computed and z_end. If not set, will compute the distance each time this
-    #        function gets executed.
-    #    :param check_convention: flag to check the image position convention (leave this
-    #        alone)
-    #    :return: angular position and angles at redshift z_stop
-    #    """
-    #    if check_convention and not self.ignore_observed_positions:
-    #        kwargs_lens = self._convention(kwargs_lens)
-    #    return self._multi_plane_base.ray_shooting_partial(
-    #        theta_x,
-    #        theta_y,
-    #        alpha_x,
-    #        alpha_y,
-    #        z_start,
-    #        z_stop,
-    #        kwargs_lens,
-    #        include_z_start=include_z_start,
-    #        T_ij_start=T_ij_start,
-    #        T_ij_end=T_ij_end,
-    #    )
-
-    # NOTE: not implemented
-    # def ray_shooting_partial_comoving(
-    #    self,
-    #    x,
-    #    y,
-    #    alpha_x,
-    #    alpha_y,
-    #    z_start,
-    #    z_stop,
-    #    kwargs_lens,
-    #    include_z_start=False,
-    #    T_ij_start=None,
-    #    T_ij_end=None,
-    #    check_convention=True,
-    # ):
-    #    """Ray-tracing through parts of the cone, starting with (x,y) in angular units
-    #    as seen on the sky without lensing and angles (alpha_x, alpha_y) as seen at
-    #    redshift z_start and then backwards to redshift z_stop.
-
-    #    :param theta_x: angular position on the sky [arcsec]
-    #    :param theta_y: angular position on the sky [arcsec]
-    #    :param alpha_x: ray angle at z_start [arcsec]
-    #    :param alpha_y: ray angle at z_start [arcsec]
-    #    :param z_start: redshift of start of computation
-    #    :param z_stop: redshift where output is computed
-    #    :param kwargs_lens: lens model keyword argument list
-    #    :param include_z_start: bool, if True, includes the computation of the
-    #        deflection angle at the same redshift as the start of the ray-tracing.
-    #        ATTENTION: deflection angles at the same redshift as z_stop will be computed
-    #        always! This can lead to duplications in the computation of deflection
-    #        angles.
-    #    :param T_ij_start: transverse angular distance between the starting redshift to
-    #        the first lens plane to follow. If not set, will compute the distance each
-    #        time this function gets executed.
-    #    :param T_ij_end: transverse angular distance between the last lens plane being
-    #        computed and z_end. If not set, will compute the distance each time this
-    #        function gets executed.
-    #    :param check_convention: flag to check the image position convention (leave this
-    #        alone)
-    #    :return: angular position and angles at redshift z_stop
-    #    """
-    #    if check_convention and not self.ignore_observed_positions:
-    #        kwargs_lens = self._convention(kwargs_lens)
-
-    #    return self._multi_plane_base.ray_shooting_partial_comoving(
-    #        x,
-    #        y,
-    #        alpha_x,
-    #        alpha_y,
-    #        z_start,
-    #        z_stop,
-    #        kwargs_lens,
-    #        include_z_start=include_z_start,
-    #        T_ij_start=T_ij_start,
-    #        T_ij_end=T_ij_end,
-    #    )
-
     # This function is called in the init outside of jit; requires cosmology calculations
     def transverse_distance_start_stop(self, z_start, z_stop, include_z_start=False):
         """Computes the transverse distance (T_ij) that is required by the ray-tracing
@@ -587,99 +404,33 @@ class MultiPlane(object):
         f_yx = dalpha_decra
         return f_xx, f_xy, f_yx, f_yy
 
-    # NOTE: not implemented
-    # def hessian_z1z2(self, z1, z2, theta_x, theta_y, kwargs_lens, diff=0.00000001):
-    #     """Computes Hessian matrix when Observed at z1 with rays going to z2 with z1 <
-    #     z2.
+    # NOTE: not implemented due to un-jittable call into Cosmo.Background
+    def hessian_z1z2(self, z1, z2, theta_x, theta_y, kwargs_lens, diff=0.00000001):
+        """Computes Hessian matrix when Observed at z1 with rays going to z2 with z1 <
+        z2.
 
-    #     :param z1: Observer redshift
-    #     :param z2: source redshift
-    #     :param theta_x: angular position and direction of the ray
-    #     :param theta_y: angular position and direction of the ray
-    #     :param kwargs_lens: list of keyword arguments of lens model parameters matching
-    #         the lens model classes
-    #     :param diff: numerical differential step (float)
-    #     :return: f_xx, f_xy, f_yx, f_yy
-    #     """
+        :param z1: Observer redshift
+        :param z2: source redshift
+        :param theta_x: angular position and direction of the ray
+        :param theta_y: angular position and direction of the ray
+        :param kwargs_lens: list of keyword arguments of lens model parameters matching
+            the lens model classes
+        :param diff: numerical differential step (float)
+        :return: f_xx, f_xy, f_yx, f_yy
+        """
+        raise NotImplementedError("Not implemented in JAXtronomy")
 
-    #     T_0z1 = self._multi_plane_base._cosmo_bkg.T_xy(0, z1)
-    #     x = theta_x * T_0z1
-    #     y = theta_x * T_0z1
-    #     x_s0, y_s0, _, _ = self.ray_shooting_partial_comoving(
-    #         x=x,
-    #         y=y,
-    #         alpha_x=theta_x,
-    #         alpha_y=theta_y,
-    #         z_start=z1,
-    #         z_stop=z2,
-    #         kwargs_lens=kwargs_lens,
-    #         include_z_start=False,
-    #         check_convention=True,
-    #         T_ij_start=None,
-    #         T_ij_end=None,
-    #     )
-    #     beta_x0, beta_y0 = self.co_moving2angle_z1_z2(x_s0, y_s0, z1=z1, z2=z2)
-    #     alpha_ra = theta_x - beta_x0
-    #     alpha_dec = theta_y - beta_y0
+    # NOTE: not implemented due to un-jittable call into Cosmo.Background
+    def co_moving2angle_z1_z2(self, x, y, z1, z2):
+        """Computes angle for co-moving distance at z=z2 when seen from z=z1.
 
-    #     x_s_dx, y_s_dx, _, _ = self.ray_shooting_partial_comoving(
-    #         x=x,
-    #         y=y,
-    #         alpha_x=theta_x + diff,
-    #         alpha_y=theta_y,
-    #         z_start=z1,
-    #         z_stop=z2,
-    #         kwargs_lens=kwargs_lens,
-    #         include_z_start=False,
-    #         check_convention=True,
-    #         T_ij_start=None,
-    #         T_ij_end=None,
-    #     )
-    #     beta_x_dx, beta_y_dx = self.co_moving2angle_z1_z2(x_s_dx, y_s_dx, z1=z1, z2=z2)
-    #     alpha_ra_dx = theta_x + diff - beta_x_dx
-    #     alpha_dec_dx = theta_y - beta_y_dx
-
-    #     x_s_dy, y_s_dy, _, _ = self.ray_shooting_partial_comoving(
-    #         x=x,
-    #         y=y,
-    #         alpha_x=theta_x,
-    #         alpha_y=theta_y + diff,
-    #         z_start=z1,
-    #         z_stop=z2,
-    #         kwargs_lens=kwargs_lens,
-    #         include_z_start=False,
-    #         check_convention=True,
-    #         T_ij_start=None,
-    #         T_ij_end=None,
-    #     )
-    #     beta_x_dy, beta_y_dy = self.co_moving2angle_z1_z2(x_s_dy, y_s_dy, z1=z1, z2=z2)
-    #     alpha_ra_dy = theta_x - beta_x_dy
-    #     alpha_dec_dy = theta_y + diff - beta_y_dy
-
-    #     dalpha_rara = (alpha_ra_dx - alpha_ra) / diff
-    #     dalpha_radec = (alpha_ra_dy - alpha_ra) / diff
-    #     dalpha_decra = (alpha_dec_dx - alpha_dec) / diff
-    #     dalpha_decdec = (alpha_dec_dy - alpha_dec) / diff
-
-    #     f_xx = dalpha_rara
-    #     f_yy = dalpha_decdec
-    #     f_xy = dalpha_radec
-    #     f_yx = dalpha_decra
-    #     return f_xx, f_xy, f_yx, f_yy
-
-    # def co_moving2angle_z1_z2(self, x, y, z1, z2):
-    #     """Computes angle for co-moving distance at z=z2 when seen from z=z1.
-
-    #     :param x: co-moving distance at z=z2
-    #     :param y: co-moving distance at z=z2
-    #     :param z1: redshift of observer
-    #     :param z2: redshift of source
-    #     :return: theta_z, theta_y
-    #     """
-    #     T_z1_z2 = self._multi_plane_base._cosmo_bkg.T_xy(z1, z2)
-    #     theta_x = x / T_z1_z2
-    #     theta_y = y / T_z1_z2
-    #     return theta_x, theta_y
+        :param x: co-moving distance at z=z2
+        :param y: co-moving distance at z=z2
+        :param z1: redshift of observer
+        :param z2: redshift of source
+        :return: theta_z, theta_y
+        """
+        raise NotImplementedError("Not implemented in JAXtronomy")
 
     @partial(jit, static_argnums=0)
     def co_moving2angle_source(self, x, y):
@@ -703,7 +454,7 @@ class MultiPlane(object):
         """
         raise Exception("This functionality is not supported in jaxtronomy.")
 
-    # This function is called outside of jit
+    # not allowed in jaxtronomy
     def set_dynamic(self):
         """
 
@@ -763,11 +514,17 @@ class LensedLocation(object):
 
             self._inds = inds[sort]
 
+        # positions of these lenses in the redshift-sorted T_z_list
+        sorted_redshift_index = list(multiplane_instance.sorted_redshift_index)
+        self._sorted_positions = [
+            sorted_redshift_index.index(ind) for ind in self._inds
+        ]
+
     @partial(jit, static_argnums=0)
     def __call__(self, kwargs_lens):
         new_kwargs = deepcopy(kwargs_lens)
 
-        for ind in self._inds:
+        for ind, sorted_position in zip(self._inds, self._sorted_positions):
             theta_x = kwargs_lens[ind]["center_x"]
             theta_y = kwargs_lens[ind]["center_y"]
             zstop = self._multiplane._lens_redshift_list[ind]
@@ -783,7 +540,7 @@ class LensedLocation(object):
                 T_ij_end=0,
             )
 
-            T = self._multiplane.T_z_list[ind]
+            T = self._multiplane.T_z_list[sorted_position]
             new_kwargs[ind]["center_x"] = x / T
             new_kwargs[ind]["center_y"] = y / T
 

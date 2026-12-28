@@ -79,10 +79,6 @@ class LensModel(object):
             to handle lens model lists with length > 300. Only supported for the regular MultiPlane and SinglePlane classes.
             See documentation for the single_plane_bulk.SinglePlaneBulkStatic() or multiplane_bulk.MultiPlaneBulkStatic classes.
         """
-        if cosmology_sampling:
-            raise ValueError("Cosmology sampling not supported in JAXtronomy")
-        if distance_ratio_sampling:
-            raise ValueError("Distance ratio sampling not supported in JAXtronomy")
         if len(lens_model_list) > 300 and evaluate_bulk is False:
             raise ValueError(
                 "Compile times grow exponentially with the length of lens_model_list. JAXtronomy's LensModel class may become unusable when number of lenses exceeds 300.\n"
@@ -191,6 +187,7 @@ class LensModel(object):
                         cosmo_interp=cosmo_interp,
                         z_interp_stop=z_interp_stop,
                         num_z_interp=num_z_interp,
+                        cosmology_sampling=cosmology_sampling,
                         distance_ratio_sampling=distance_ratio_sampling,
                         profile_kwargs_list=profile_kwargs_list,
                     )

@@ -113,6 +113,19 @@ class MultiPlaneBase(ProfileListBase):
             self._T_ij_list.append(delta_T)
             self._T_z_list.append(T_z)
             z_before = z_lens
+        self._curvature = self._cosmo_bkg.curvature
+
+    @property
+    def curvature(self):
+        """Spatial curvature K [Mpc^-2] used to propagate the rays between the
+        planes."""
+        return self._curvature
+
+    @property
+    def reduced2physical_factor(self):
+        """Factors D_s / D_is converting the reduced deflections of the lens planes (in
+        sorted redshift order) into physical deflections."""
+        return self._reduced2physical_factor
 
     # This function is called in the init outside of JIT
     def set_ddts(self):
@@ -195,12 +208,12 @@ class MultiPlaneBase(ProfileListBase):
         if z_start != 0 and T_ij_start is None:
             raise ValueError(
                 "In jaxtronomy, either z_start must be zero or T_ij_start must be provided. You can use the class function \n"
-                "MultiPlaneBase.transverse_distance_start_stop(z_start, z_stop) to compute T_ij_start."
+                "MultiPlaneBase.transverse_distance_start_stop(z_start, z_stop) to compute T_ij_start, T_ij_end."
             )
         if T_ij_end is None:
             raise ValueError(
                 "T_ij_end must be provided in jaxtronomy. You can use the class function \n"
-                "MultiPlaneBase.transverse_distance_start_stop(z_start, z_stop) to compute T_ij_end."
+                "MultiPlaneBase.transverse_distance_start_stop(z_start, z_stop) to compute T_ij_start, T_ij_end."
             )
         x = jnp.asarray(x, dtype=float)
         y = jnp.asarray(y, dtype=float)
@@ -224,80 +237,13 @@ class MultiPlaneBase(ProfileListBase):
                         delta_T = T_ij_start
                 else:
                     delta_T = self._T_ij_list[i]
-                x, y = self._ray_step_add(x, y, alpha_x, alpha_y, delta_T)
+                x, y, alpha_x, alpha_y = self._ray_step(x, y, alpha_x, alpha_y, delta_T)
                 alpha_x, alpha_y = self._add_deflection(
                     x, y, alpha_x, alpha_y, kwargs_lens, i
                 )
         delta_T = T_ij_end
-        x, y = self._ray_step_add(x, y, alpha_x, alpha_y, delta_T)
+        x, y, alpha_x, alpha_y = self._ray_step(x, y, alpha_x, alpha_y, delta_T)
         return x, y, alpha_x, alpha_y
-
-    # Not implemented in jaxtronomy yet
-    # def ray_shooting_partial(
-    #    self,
-    #    theta_x,
-    #    theta_y,
-    #    alpha_x,
-    #    alpha_y,
-    #    z_start,
-    #    z_stop,
-    #    kwargs_lens,
-    #    include_z_start=False,
-    #    T_ij_start=None,
-    #    T_ij_end=None,
-    #    T_z_start=None,
-    #    T_z_stop=None,
-    # ):
-    #    """Ray-tracing through parts of the cone, starting with (x,y) in angular units
-    #    as seen on the sky without lensing and angles (alpha_x, alpha_y) as seen at
-    #    redshift z_start and then backwards to redshift z_stop.
-
-    #    :param theta_x: angular position on the sky [arcsec]
-    #    :param theta_y: angular position on the sky [arcsec]
-    #    :param alpha_x: ray angle at z_start [arcsec]
-    #    :param alpha_y: ray angle at z_start [arcsec]
-    #    :param z_start: redshift of start of computation
-    #    :param z_stop: redshift where output is computed
-    #    :param kwargs_lens: lens model keyword argument list
-    #    :param include_z_start: bool, if True, includes the computation of the
-    #        deflection angle at the same redshift as the start of the ray-tracing.
-    #        ATTENTION: deflection angles at the same redshift as z_stop will be computed
-    #        always! This can lead to duplications in the computation of deflection
-    #        angles.
-    #    :param T_ij_start: transverse angular distance between the starting redshift to
-    #        the first lens plane to follow. If not set, will compute the distance each
-    #        time this function gets executed.
-    #    :param T_ij_end: transverse angular distance between the last lens plane being
-    #        computed and z_end. If not set, will compute the distance each time this
-    #        function gets executed.
-    #    :param T_z_start: transverse angular distance up to z_start. If not set, will
-    #        compute the distance each time this function gets executed.
-    #    :param T_z_stop: transverse angular distance up to z_stop. If not set, will
-    #        compute the distance each time this function gets executed.
-    #    :return: angular position and angles at redshift z_stop
-    #    """
-    #    if T_z_start is None:
-    #        T_z_start = self._cosmo_bkg.T_xy(0, z_start)
-    #    x = np.array(theta_x, dtype=float) * T_z_start
-    #    y = np.array(theta_y, dtype=float) * T_z_start
-
-    #    x, y, alpha_x, alpha_y = self.ray_shooting_partial_comoving(
-    #        x,
-    #        y,
-    #        alpha_x,
-    #        alpha_y,
-    #        z_start,
-    #        z_stop,
-    #        kwargs_lens,
-    #        include_z_start=include_z_start,
-    #        T_ij_start=T_ij_start,
-    #        T_ij_end=T_ij_end,
-    #    )
-    #    if T_z_stop is None:
-    #        T_z_stop = self._cosmo_bkg.T_xy(0, z_stop)
-    #    beta_x = x / T_z_stop
-    #    beta_y = y / T_z_stop
-    #    return beta_x, beta_y, alpha_x, alpha_y
 
     # This function is called in the init, outside of jit; requires cosmology calculations
     def transverse_distance_start_stop(self, z_start, z_stop, include_z_start=False):
@@ -373,7 +319,9 @@ class MultiPlaneBase(ProfileListBase):
             z_lens = self._lens_redshift_list[index]
             if z_lens <= z_stop:
                 T_ij = self._T_ij_list[i]
-                x_new, y_new = self._ray_step(x, y, alpha_x, alpha_y, T_ij)
+                x_new, y_new, alpha_x, alpha_y = self._ray_step(
+                    x, y, alpha_x, alpha_y, T_ij
+                )
                 if i == 0:
                     pass
                 elif T_ij > 0:
@@ -393,7 +341,7 @@ class MultiPlaneBase(ProfileListBase):
 
                 dt_grav += dt_grav_new
         T_ij = T_ij_end
-        x_new, y_new = self._ray_step(x, y, alpha_x, alpha_y, T_ij)
+        x_new, y_new, alpha_x, alpha_y = self._ray_step(x, y, alpha_x, alpha_y, T_ij)
         T_j = T_z_stop
         T_i = self._T_z_list[i]
         beta_i_x, beta_i_y = x / T_i, y / T_i
@@ -446,7 +394,7 @@ class MultiPlaneBase(ProfileListBase):
         theta_x, theta_y = self._co_moving2angle(x, y, index)
         k = self._sorted_redshift_index[index]
         potential = self.func_list[k].function(theta_x, theta_y, **kwargs_lens[k])
-        D_dt = self._D_dt_list[k]
+        D_dt = self._T_z_list[index] * self._reduced2physical_factor[index]
         delay_days = const.delay_arcsec2days(potential, D_dt)
         return -delay_days
 
@@ -483,40 +431,25 @@ class MultiPlaneBase(ProfileListBase):
         theta_y = y / T_z
         return theta_x, theta_y
 
-    @staticmethod
-    @jit
-    def _ray_step(x, y, alpha_x, alpha_y, delta_T):
-        """Ray propagation with small angle approximation The difference to
-        _ray_step_add() is that the previous input position (x, y) do NOT get
-        overwritten and are still accessible.
+    @partial(jit, static_argnums=0)
+    def _ray_step(self, x, y, alpha_x, alpha_y, delta_T):
+        """Ray propagation with small angle approximation.
 
         :param x: co-moving x-position
         :param y: co-moving y-position
         :param alpha_x: deflection angle in x-direction at (x, y)
         :param alpha_y: deflection angle in y-direction at (x, y)
         :param delta_T: transverse angular diameter distance to the next step
-        :return: co-moving position at the next step (backwards)
+        :return: co-moving position and angles at the next step (backwards)
         """
-        x_ = x + alpha_x * delta_T
-        y_ = y + alpha_y * delta_T
-        return x_, y_
-
-    @staticmethod
-    @jit
-    def _ray_step_add(x, y, alpha_x, alpha_y, delta_T):
-        """Ray propagation with small angle approximation The difference to _ray_step()
-        is that the previous input position (x, y) do get overwritten, which is faster.
-
-        :param x: co-moving x-position
-        :param y: co-moving y-position
-        :param alpha_x: deflection angle in x-direction at (x, y)
-        :param alpha_y: deflection angle in y-direction at (x, y)
-        :param delta_T: transverse angular diameter distance to the next step
-        :return: co-moving position at the next step (backwards)
-        """
-        x += alpha_x * delta_T
-        y += alpha_y * delta_T
-        return x, y
+        if self._curvature == 0:
+            return x + alpha_x * delta_T, y + alpha_y * delta_T, alpha_x, alpha_y
+        cos_term = jnp.sqrt(1 - self._curvature * delta_T**2)
+        x_ = cos_term * x + alpha_x * delta_T
+        y_ = cos_term * y + alpha_y * delta_T
+        alpha_x_ = cos_term * alpha_x - self._curvature * delta_T * x
+        alpha_y_ = cos_term * alpha_y - self._curvature * delta_T * y
+        return x_, y_, alpha_x_, alpha_y_
 
     @partial(jit, static_argnums=(0, 6))
     def _add_deflection(self, x, y, alpha_x, alpha_y, kwargs_lens, index):

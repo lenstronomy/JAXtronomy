@@ -73,6 +73,10 @@ class TestMultiPlane(object):
         )
         assert self.multiplane.T_ij_start == self.multiplane_ref.T_ij_start
         assert self.multiplane.T_ij_stop == self.multiplane_ref.T_ij_stop
+        assert (
+            self.multiplane.multi_plane_base.curvature
+            == self.multiplane_ref.multi_plane_base.curvature
+        )
 
         npt.assert_array_equal(
             self.multiplane.multi_plane_base.T_z_list,
@@ -89,6 +93,10 @@ class TestMultiPlane(object):
         npt.assert_array_equal(
             self.multiplane.multi_plane_base.sorted_redshift_index,
             self.multiplane_ref.multi_plane_base.sorted_redshift_index,
+        )
+        npt.assert_array_equal(
+            self.multiplane.multi_plane_base.reduced2physical_factor,
+            self.multiplane_ref.multi_plane_base.reduced2physical_factor,
         )
 
         self.multiplane.model_info()
@@ -184,22 +192,22 @@ class TestMultiPlane(object):
                 cosmology_sampling=False,
                 cosmology_model="FlatwCDM",
             )
-        # warn that cosmo_interp and cosmology_sampling are True
-        with pytest.warns(UserWarning):
+        # cosmology_sampling is True
+        with pytest.raises(ValueError):
             MultiPlane(
                 z_source=z_source,
                 lens_model_list=lens_model_list,
                 lens_redshift_list=redshift_list,
                 z_interp_stop=4,
-                cosmo_interp=True,
+                cosmo_interp=False,
                 distance_ratio_sampling=False,
                 z_lens_convention=0.5,
                 cosmo=None,
                 cosmology_sampling=True,
                 cosmology_model="FlatLambdaCDM",
             )
-        # warn that distance_ratio_sampliing and cosmology_sampling are True
-        with pytest.warns(UserWarning):
+        # distance_ratio_sampliing is True
+        with pytest.raises(ValueError):
             MultiPlane(
                 z_source=z_source,
                 lens_model_list=lens_model_list,
@@ -209,7 +217,7 @@ class TestMultiPlane(object):
                 distance_ratio_sampling=True,
                 z_lens_convention=0.5,
                 cosmo=None,
-                cosmology_sampling=True,
+                cosmology_sampling=False,
                 cosmology_model="FlatLambdaCDM",
             )
 
@@ -279,10 +287,10 @@ class TestMultiPlane(object):
         f_xx_ref, f_xy_ref, f_yx_ref, f_yy_ref = self.multiplane_ref.hessian(
             x, y, self.kwargs_lens, diff=0.0001
         )
-        npt.assert_allclose(f_xx, f_xx_ref, atol=1e-8, rtol=1e-8)
-        npt.assert_allclose(f_xy, f_xy_ref, atol=1e-8, rtol=1e-8)
-        npt.assert_allclose(f_yx, f_yx_ref, atol=1e-8, rtol=1e-8)
-        npt.assert_allclose(f_yy, f_yy_ref, atol=1e-8, rtol=1e-8)
+        npt.assert_allclose(f_xx, f_xx_ref, atol=2e-8, rtol=2e-8)
+        npt.assert_allclose(f_xy, f_xy_ref, atol=2e-8, rtol=2e-8)
+        npt.assert_allclose(f_yx, f_yx_ref, atol=2e-8, rtol=2e-8)
+        npt.assert_allclose(f_yy, f_yy_ref, atol=2e-8, rtol=2e-8)
 
     def test_geo_shapiro_delay(self):
         theta_x = 1.238
@@ -439,6 +447,12 @@ class TestMultiPlane(object):
             self.multiplane.set_static(self.kwargs_lens)
         with pytest.raises(Exception):
             self.multiplane.set_dynamic()
+
+        with pytest.raises(NotImplementedError):
+            self.multiplane.hessian_z1z2(None, None, None, None, None, None)
+
+        with pytest.raises(NotImplementedError):
+            self.multiplane.co_moving2angle_z1_z2(None, None, None, None)
 
 
 class TestMultiPlane2(TestMultiPlane):

@@ -1,5 +1,6 @@
 from jaxtronomy.Sampling.likelihood import Likelihood
 from jaxtronomy.Sampling.Samplers.optax import OptaxMinimizer
+from jaxtronomy.Sampling.Samplers.nuts import NUTS_Sampler
 from jaxtronomy.Sampling.sampler import Sampler
 
 from lenstronomy.Sampling.likelihood import Likelihood as Likelihood_lenstronomy
@@ -17,6 +18,7 @@ import copy
 import jax
 import numpy as np
 import lenstronomy.Util.analysis_util as analysis_util
+from warnings import warn
 
 __all__ = ["FittingSequence"]
 
@@ -233,6 +235,11 @@ class FittingSequence(object):
                 kwargs_result = self.optax(**kwargs)
                 self._updateManager.update_param_state(**kwargs_result)
                 chain_list.append([fitting_type, kwargs_result])
+            elif fitting_type == "NUTS":
+                mcmc_output = self.nuts(**kwargs)
+                kwargs_result = self._result_from_mcmc(mcmc_output)
+                self._updateManager.update_param_state(**kwargs_result)
+                chain_list.append(mcmc_output)
             else:
                 raise ValueError(
                     "fitting_sequence {} is not supported. Please use: 'PSO', 'SIMPLEX', 'optax', "
@@ -513,21 +520,10 @@ class FittingSequence(object):
         if rng_seed is None:
             rng_seed = int(np.random.uniform(0, 1) * 1000000)
 
-        param_class = self.param_class
         likelihood_module = self.likelihood_class
-
-        # Coonverts kwargs to args for the mean, sigma, lower, and upper parameter values
-        kwargs_temp = self._updateManager.parameter_state
-        args_mean = param_class.kwargs2args(**kwargs_temp)
-
-        kwargs_sigma = self._updateManager.sigma_kwargs
-        args_sigma = param_class.kwargs2args(**kwargs_sigma) * sigma_scale
-
-        kwargs_lower = self._updateManager._lower_kwargs
-        args_lower = param_class.kwargs2args(*kwargs_lower)
-
-        kwargs_upper = self._updateManager._upper_kwargs
-        args_upper = param_class.kwargs2args(*kwargs_upper)
+        args_mean, args_sigma, args_lower, args_upper = self.all_kwargs2args(
+            sigma_scale
+        )
 
         # Initialize the solver class
         minimizer = OptaxMinimizer(
@@ -545,11 +541,109 @@ class FittingSequence(object):
         )
 
         # Print results
-        kwargs_result = param_class.args2kwargs(final_params)
+        kwargs_result = self.param_class.args2kwargs(final_params)
         print("best fit log_likelihood:", likelihood_module.logL(final_params))
         print("Final parameters:", kwargs_result)
 
         return kwargs_result
+
+    def nuts(
+        self,
+        n_burn,
+        n_run,
+        chains_per_batch,
+        num_batches,
+        init_strategy="mean",
+        max_tree_depth=5,
+        step_size=0.2,
+        adapt_step_size=False,
+        target_acceptance_prob=0.7,
+        use_mcmc_covariance_matrix=True,
+        adapt_mass_matrix=False,
+        sigma_scale=1.0,
+        use_bounded_distribution=True,
+        rng_seed=None,
+    ):
+        """Sampling with NUTS through Numpyro. It is recommended to run a short MCMC
+        beforehand to obtain a pre-computed covariance matrix.
+
+        :param n_burn: int, number of warmup iterations per chain
+        :param n_run: int, number of post-warmup iterations per chain
+        :param chains_per_batch: int, number of chains to run per batch.
+            On CPU: Chains on each batch are parallelized over CPU threads, so this argument is equivalent to the number of threads to use.
+            On single GPU: Chains on each batch are vectorized; adjust for optimal GPU usage.
+        :param num_batches: int, number of batches of chains to run. Total num chains = chains_per_batch * num_batches
+        :param init_strategy: string, determines how the initial starting points of the chains are generated. The options are:
+            "mean" - All chains start at the mean of the distribution set at initialization
+            "sample" - Chain starting points are sampled from the distribution set at initialization
+        :param max_tree_depth: int, determines the maximum number of sites that are explored per iteration.
+            A max tree depth of N means that each chain can explore 2^N - 1 candidate new positions.
+        :param step_size: float, determines the step size in parameter space between two adjacent candidate sites
+        :param adapt_step_size: bool, determines whether or not step size is adapted during warmup
+        :param target_acceptance_prob: float between 0 and 1, only applies when step size adaptation is enabled. The sampler adapts
+            the step size such that the ratio of viable candidate positions to explored positions converges towards the targeted acceptance.
+            A higher targeted acceptance will result in a smaller step size.
+        :param use_mcmc_covariance_matrix: bool, determines whether to use pre-computed covariance matrix from previous MCMC run
+            to set parameter scaling. If no prior MCMC run has been done, the covariance matrix is initialized to the identity
+            matrix by default.
+        :param adapt_mass_matrix: bool, determines whether the mass matrix is adapted during warm-up. Typically requires a
+            very long warmup, otherwise the mass matrix may be adapted to a small part of the geometry not representative of
+            the whole paramater space.
+        :param sigma_scale: scales the standard deviation of the prior distribution
+        :param rng_seed: int, used for randomness during sampling. If None, a random seed will be used.
+        :return: ["NUTS", flattened samples, list of param names, logL_values]
+        """
+        if rng_seed is None:
+            rng_seed = int(np.random.uniform(0, 1) * 1000000)
+
+        num_param, param_list = self.param_class.num_param()
+        likelihood_module = self.likelihood_class
+
+        args_mean, args_sigma, args_lower, args_upper = self.all_kwargs2args(
+            sigma_scale
+        )
+
+        # Initialize the solver class
+        sampler = NUTS_Sampler(
+            logL_func=likelihood_module.logL,
+            args_mean=args_mean,
+            args_sigma=args_sigma,
+            args_lower=args_lower,
+            args_upper=args_upper,
+            use_bounded_distribution=use_bounded_distribution,
+        )
+
+        covariance_matrix = None
+        # Numpyro automatically intiailizes the inverse mass matrix with the identity matrix if not supplied
+        if use_mcmc_covariance_matrix:
+            if self._mcmc_init_samples is None:
+                warn(
+                    "use_mcmc_covariance_matrix was set to True, but no prior MCMC run was done. Initializing the covariance matrix with identity matrix instead."
+                )
+            else:
+                # it's faster to first convert large lists into numpy arrays, then convert to JAX arrays
+                cached_samples = jax.numpy.array(np.asarray(self._mcmc_init_samples))
+                covariance_matrix = sampler.covariance_matrix_from_samples(
+                    cached_samples
+                )
+
+        # Runs the NUTS sampler
+        samples, logL_values = sampler.run(
+            n_burn=n_burn,
+            n_run=n_run,
+            chains_per_batch=chains_per_batch,
+            num_batches=num_batches,
+            init_strategy=init_strategy,
+            max_tree_depth=max_tree_depth,
+            step_size=step_size,
+            adapt_step_size=adapt_step_size,
+            target_acceptance_prob=target_acceptance_prob,
+            covariance_matrix=covariance_matrix,
+            adapt_mass_matrix=adapt_mass_matrix,
+            rng_seed=rng_seed,
+        )
+
+        return ["NUTS", samples, param_list, logL_values]
 
     def pso(
         self,
@@ -1078,3 +1172,37 @@ class FittingSequence(object):
         :return: list of all psf corrections
         """
         return self._psf_iteration_memory
+
+    def all_kwargs2args(self, sigma_scale=1):
+        """Converts kwargs to args for the current position, sigmas, and bounds stored
+        in the update manager. Raises an error if the current position is outside of the
+        bounds.
+
+        :param sigma_scale: float, scales the sigma values
+        :return: tuple of 1D arrays for the mean, sigma, lower_bound, upper_bound
+        """
+
+        num_param, param_list = self.param_class.num_param()
+
+        # Coonverts kwargs to args for the mean, sigma, lower, and upper parameter values
+        kwargs_temp = self._updateManager.parameter_state
+        args_mean = self.param_class.kwargs2args(**kwargs_temp)
+
+        kwargs_sigma = self._updateManager.sigma_kwargs
+        args_sigma = self.param_class.kwargs2args(**kwargs_sigma) * sigma_scale
+
+        kwargs_lower = self._updateManager._lower_kwargs
+        args_lower = self.param_class.kwargs2args(*kwargs_lower)
+
+        kwargs_upper = self._updateManager._upper_kwargs
+        args_upper = self.param_class.kwargs2args(*kwargs_upper)
+
+        bound_hit = (args_mean < args_lower) | (args_mean > args_upper)
+        if np.any(bound_hit):
+            problem_indices = np.where(bound_hit)[0]
+            error_msg = "Some parameter means are outside of the supplied bounds. The problematic parameters are:"
+            for i in problem_indices:
+                error_msg += f"\n{param_list[i]}={args_mean[i]} with bounds [{args_lower[i]}, {args_upper[i]}]"
+            raise ValueError(error_msg)
+
+        return args_mean, args_sigma, args_lower, args_upper

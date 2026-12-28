@@ -184,20 +184,19 @@ class TNFW(LensProfileBase):
         :param r_trunc: truncation radius (angular units)
         :return: M(<r)
         """
-
         x = r / Rs
         x = jnp.maximum(x, TNFW._s)
+        tau = r_trunc / Rs
+        t2 = tau**2
         func = (
-            r_trunc**2
+            t2
+            / (1 + t2) ** 2
             * (
-                -2 * x * (1 + r_trunc**2)
-                + 4 * (1 + x) * r_trunc * jnp.arctan(x / r_trunc)
-                - 2 * (1 + x) * (-1 + r_trunc**2) * jnp.log(Rs)
-                + 2 * (1 + x) * (-1 + r_trunc**2) * jnp.log(Rs * (1 + x))
-                + 2 * (1 + x) * (-1 + r_trunc**2) * jnp.log(Rs * r_trunc)
-                - (1 + x) * (-1 + r_trunc**2) * jnp.log(Rs**2 * (x**2 + r_trunc**2))
+                (t2 - 1) * jnp.log((1 + x) * tau / jnp.sqrt(x**2 + t2))
+                + 2 * tau * jnp.arctan(x / tau)
+                - (1 + t2) * x / (1 + x)
             )
-        ) / (2.0 * (1 + x) * (1 + r_trunc**2) ** 2)
+        )
 
         m_3d = 4 * jnp.pi * Rs**3 * rho0 * func
         return m_3d
