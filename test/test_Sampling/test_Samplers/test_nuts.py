@@ -44,6 +44,23 @@ class TestNUTS(object):
         npt.assert_array_almost_equal(best_logL, 0, decimal=4)
         npt.assert_array_almost_equal(best_sample, [0.6], decimal=4)
 
+        # wrong init strategy
+        with pytest.raises(ValueError):
+            samples, logL = self.minimizer.run(
+                n_burn=200,
+                n_run=1000,
+                chains_per_batch=2,
+                num_batches=1,
+                init_strategy="wrong",
+                max_tree_depth=5,
+                step_size=0.05,
+                adapt_step_size=False,
+                target_acceptance_prob=0.7,
+                covariance_matrix=None,
+                adapt_mass_matrix=True,
+                rng_seed=42,
+            )
+
     def test_covariance_matrix_from_samples(self):
         samples, logL = self.minimizer2.run(
             n_burn=200,
