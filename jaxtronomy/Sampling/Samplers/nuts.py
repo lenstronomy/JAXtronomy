@@ -6,19 +6,20 @@ import numpyro, numpyro.distributions as dist
 from numpyro.infer import MCMC, NUTS, init_to_sample, init_to_value
 from numpyro.infer.util import unconstrain_fn
 
+
 class NUTS_Sampler:
     """Posterior sampling using Numpyro's NUTS sampler.
-    
-    Parameter means, sigmas, and bounds are defined in the original paramater space called the 
+
+    Parameter means, sigmas, and bounds are defined in the original paramater space called the
     "constrained space". Under the hood, Numpyro performs bijections to convert constrained space
     parameters into unconstrained space. Parameter sampling occurs in unconstrained space, and
     results are converted back into the original space. The type of bijection used depends on
     the support of the distribution. One can check which bijection corresponds to which constraint
     type in the Constraint Registry:
     https://num.pyro.ai/en/stable/_modules/numpyro/distributions/transforms.html
-    
+
     One can also directly obtain the bijection used for specific choice of distribution.
-    
+
     .. code-block:: python
         d = dist.TruncatedNormal(loc=0.0, scale=1.0, low=-5.0, high=5.0)
         transform = biject_to(d.support)
@@ -33,6 +34,7 @@ class NUTS_Sampler:
         3. NaNs can appear when converting from constrained space to unconstrained space if the parameters are outside of
             the supplied bounds.
     """
+
     def __init__(
         self,
         logL_func,
@@ -65,7 +67,8 @@ class NUTS_Sampler:
             )
         else:
             self.dist = dist.Normal(
-                args_mean, args_sigma,
+                args_mean,
+                args_sigma,
             )
 
         self.logL = logL_func
@@ -80,19 +83,19 @@ class NUTS_Sampler:
                     model_args=(),
                     model_kwargs={},
                 ),
-                in_axes=0
+                in_axes=0,
             )
         )
 
     def model(self):
         """Defines the Numpyro model, including the prior distribution of all arguments
-        and a custom likelihood function.
-        
-        """
+        and a custom likelihood function."""
         args = numpyro.sample("args", self.dist)
         logL = self.logL(args)
-        numpyro.factor("_logL", logL) # numpyro.factor sets a custom log likelihood
-        numpyro.deterministic("logL", logL) # numpyro.deterministic allows logL values to be extracted for post-processing
+        numpyro.factor("_logL", logL)  # numpyro.factor sets a custom log likelihood
+        numpyro.deterministic(
+            "logL", logL
+        )  # numpyro.deterministic allows logL values to be extracted for post-processing
 
     def run(
         self,
@@ -110,7 +113,7 @@ class NUTS_Sampler:
         rng_seed,
     ):
         """Runs the NUTS sampler.
-        
+
         :param n_burn: int, number of warmup iterations per chain
         :param n_run: int, number of post-warmup iterations per chain
         :param chains_per_batch: int, number of chains to run per batch.
@@ -145,7 +148,9 @@ class NUTS_Sampler:
             chain_method = "parallel"
             num_devices = len(devices(backend="cpu"))
             if num_devices < chains_per_batch:
-                print(f"Number of cpu devices {num_devices} is less than the desired chains per batch {chains_per_batch}. Automatically adjusting chain batch size to match the number of devices.")
+                print(
+                    f"Number of cpu devices {num_devices} is less than the desired chains per batch {chains_per_batch}. Automatically adjusting chain batch size to match the number of devices."
+                )
                 chains_per_batch = num_devices
 
         if chains_per_batch == 1:
@@ -162,7 +167,9 @@ class NUTS_Sampler:
         elif init_strategy == "sample":
             _init_strategy = init_to_sample()
         else:
-            raise ValueError("Initialization strategy must be chosen from 'mean' or 'sample'.")
+            raise ValueError(
+                "Initialization strategy must be chosen from 'mean' or 'sample'."
+            )
 
         kernel = NUTS(
             self.model,
@@ -175,7 +182,7 @@ class NUTS_Sampler:
             dense_mass=True,
             target_accept_prob=target_acceptance_prob,
         )
-        
+
         mcmc = MCMC(
             kernel,
             num_warmup=n_burn,
@@ -200,9 +207,11 @@ class NUTS_Sampler:
     def covariance_matrix_from_samples(self, samples):
         """Takes a set of samples in constrained parameter space and converts to
         unconstrained space. Then computes covariance matrix.
-        
-        :param samples: samples from a previous MCMC run (can be flattened 2D array or unflattened 3D array)
-        :return covariance_matrix: 2D array, covariance matrix of samples in unconstrained space
+
+        :param samples: samples from a previous MCMC run (can be flattened 2D array or
+            unflattened 3D array)
+        :return covariance_matrix: 2D array, covariance matrix of samples in
+            unconstrained space
         """
 
         samples = jnp.array(samples)

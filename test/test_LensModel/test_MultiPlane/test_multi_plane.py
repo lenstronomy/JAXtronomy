@@ -73,7 +73,10 @@ class TestMultiPlane(object):
         )
         assert self.multiplane.T_ij_start == self.multiplane_ref.T_ij_start
         assert self.multiplane.T_ij_stop == self.multiplane_ref.T_ij_stop
-        assert self.multiplane.multi_plane_base.curvature == self.multiplane_ref.multi_plane_base.curvature
+        assert (
+            self.multiplane.multi_plane_base.curvature
+            == self.multiplane_ref.multi_plane_base.curvature
+        )
 
         npt.assert_array_equal(
             self.multiplane.multi_plane_base.T_z_list,

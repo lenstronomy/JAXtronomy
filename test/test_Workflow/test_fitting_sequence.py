@@ -1337,7 +1337,6 @@ class TestFittingSequence(object):
         fitting_kwargs_list_nuts = [["MCMC", mcmc_kwargs], ["NUTS", nuts_kwargs]]
         chain_list = fitting_seq.fit_sequence(fitting_kwargs_list_nuts)
 
-
     def test_all_kwargs2args(self):
         # data specifics
         background_rms = 0.005  #  background noise per pixel
@@ -1363,7 +1362,7 @@ class TestFittingSequence(object):
             "ra_at_xy_0": ra_at_xy_0,  # RA at (0,0) pixel
             "dec_at_xy_0": dec_at_xy_0,  # DEC at (0,0) pixel
             "transform_pix2angle": transform_pix2coord,  # matrix to translate shift in pixel in shift in relative RA/DEC (2x2 matrix). Ma
-            "image_data": np.zeros((num_pix, num_pix))
+            "image_data": np.zeros((num_pix, num_pix)),
         }
         kwargs_psf = {"psf_type": "NONE"}
         kwargs_numerics = {
@@ -1383,15 +1382,9 @@ class TestFittingSequence(object):
                 "gamma2": -0.05,
             }
         )
-        kwargs_lens_sigma.append(
-            {"gamma1": 0.01, "gamma2": 0.01}
-        )
-        kwargs_lower_lens.append(
-            {"gamma1": -0.01, "gamma2": -0.01}
-        )
-        kwargs_upper_lens.append(
-            {"gamma1": 0.01, "gamma2": 0.01}
-        )
+        kwargs_lens_sigma.append({"gamma1": 0.01, "gamma2": 0.01})
+        kwargs_lower_lens.append({"gamma1": -0.01, "gamma2": -0.01})
+        kwargs_upper_lens.append({"gamma1": 0.01, "gamma2": 0.01})
 
         fixed_lens.append({"ra_0": 0, "dec_0": 0})
 

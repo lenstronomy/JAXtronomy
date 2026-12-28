@@ -231,7 +231,9 @@ class LensEquationSolver(object):
         y_grid += y_center
         # ray-shoot to find the relative distance to the required source position for each grid point
         x_mapped, y_mapped = self.lensModel.ray_shooting(x_grid, y_grid, kwargs_lens)
-        absmapped = np.asarray(util.displaceAbs(x_mapped, y_mapped, sourcePos_x, sourcePos_y))
+        absmapped = np.asarray(
+            util.displaceAbs(x_mapped, y_mapped, sourcePos_x, sourcePos_y)
+        )
         # select minima in the grid points and select grid points that do not deviate more than the
         # width of the grid point to a solution of the lens equation
         x_mins, y_mins, delta_map = util.local_minima_2d(absmapped, x_grid, y_grid)

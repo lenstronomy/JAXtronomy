@@ -521,7 +521,9 @@ class FittingSequence(object):
             rng_seed = int(np.random.uniform(0, 1) * 1000000)
 
         likelihood_module = self.likelihood_class
-        args_mean, args_sigma, args_lower, args_upper = self.all_kwargs2args(sigma_scale)
+        args_mean, args_sigma, args_lower, args_upper = self.all_kwargs2args(
+            sigma_scale
+        )
 
         # Initialize the solver class
         minimizer = OptaxMinimizer(
@@ -544,7 +546,7 @@ class FittingSequence(object):
         print("Final parameters:", kwargs_result)
 
         return kwargs_result
-    
+
     def nuts(
         self,
         n_burn,
@@ -562,8 +564,8 @@ class FittingSequence(object):
         use_bounded_distribution=True,
         rng_seed=None,
     ):
-        """Sampling with NUTS through Numpyro. It is recommended to run a short MCMC beforehand to obtain
-        a pre-computed covariance matrix.
+        """Sampling with NUTS through Numpyro. It is recommended to run a short MCMC
+        beforehand to obtain a pre-computed covariance matrix.
 
         :param n_burn: int, number of warmup iterations per chain
         :param n_run: int, number of post-warmup iterations per chain
@@ -597,7 +599,9 @@ class FittingSequence(object):
         num_param, param_list = self.param_class.num_param()
         likelihood_module = self.likelihood_class
 
-        args_mean, args_sigma, args_lower, args_upper = self.all_kwargs2args(sigma_scale)
+        args_mean, args_sigma, args_lower, args_upper = self.all_kwargs2args(
+            sigma_scale
+        )
 
         # Initialize the solver class
         sampler = NUTS_Sampler(
@@ -613,11 +617,15 @@ class FittingSequence(object):
         # Numpyro automatically intiailizes the inverse mass matrix with the identity matrix if not supplied
         if use_mcmc_covariance_matrix:
             if self._mcmc_init_samples is None:
-                warn("use_mcmc_covariance_matrix was set to True, but no prior MCMC run was done. Initializing the covariance matrix with identity matrix instead.")
+                warn(
+                    "use_mcmc_covariance_matrix was set to True, but no prior MCMC run was done. Initializing the covariance matrix with identity matrix instead."
+                )
             else:
                 # it's faster to first convert large lists into numpy arrays, then convert to JAX arrays
                 cached_samples = jax.numpy.array(np.asarray(self._mcmc_init_samples))
-                covariance_matrix = sampler.covariance_matrix_from_samples(cached_samples)
+                covariance_matrix = sampler.covariance_matrix_from_samples(
+                    cached_samples
+                )
 
         # Runs the NUTS sampler
         samples, logL_values = sampler.run(
@@ -1166,9 +1174,10 @@ class FittingSequence(object):
         return self._psf_iteration_memory
 
     def all_kwargs2args(self, sigma_scale=1):
-        """Converts kwargs to args for the current position, sigmas, and bounds stored in the
-        update manager. Raises an error if the current position is outside of the bounds.
-        
+        """Converts kwargs to args for the current position, sigmas, and bounds stored
+        in the update manager. Raises an error if the current position is outside of the
+        bounds.
+
         :param sigma_scale: float, scales the sigma values
         :return: tuple of 1D arrays for the mean, sigma, lower_bound, upper_bound
         """

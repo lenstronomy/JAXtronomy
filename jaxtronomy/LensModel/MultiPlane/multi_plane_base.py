@@ -245,7 +245,6 @@ class MultiPlaneBase(ProfileListBase):
         x, y, alpha_x, alpha_y = self._ray_step(x, y, alpha_x, alpha_y, delta_T)
         return x, y, alpha_x, alpha_y
 
-
     # This function is called in the init, outside of jit; requires cosmology calculations
     def transverse_distance_start_stop(self, z_start, z_stop, include_z_start=False):
         """Computes the transverse distances (T_ij) that are required by ray-tracing.
@@ -320,7 +319,9 @@ class MultiPlaneBase(ProfileListBase):
             z_lens = self._lens_redshift_list[index]
             if z_lens <= z_stop:
                 T_ij = self._T_ij_list[i]
-                x_new, y_new, alpha_x, alpha_y = self._ray_step(x, y, alpha_x, alpha_y, T_ij)
+                x_new, y_new, alpha_x, alpha_y = self._ray_step(
+                    x, y, alpha_x, alpha_y, T_ij
+                )
                 if i == 0:
                     pass
                 elif T_ij > 0:

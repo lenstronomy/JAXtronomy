@@ -3,8 +3,9 @@ import numpy.testing as npt
 import pytest
 from jaxtronomy.Sampling.Samplers.nuts import NUTS_Sampler
 
+
 class TestNUTS(object):
-    """Tests the NUTS sampler"""
+    """Tests the NUTS sampler."""
 
     def _logL(self, x):
         # Minimum at x = 0.6
@@ -17,7 +18,9 @@ class TestNUTS(object):
         args_upper = np.array([0.9])
         args = (args_mean, args_sigma, args_lower, args_upper)
         self.minimizer = NUTS_Sampler(self._logL, *args)
-        self.minimizer2 = NUTS_Sampler(self._logL, *args, use_bounded_distribution=False)
+        self.minimizer2 = NUTS_Sampler(
+            self._logL, *args, use_bounded_distribution=False
+        )
         self.args_mean = args_mean
 
     def test_run(self):
@@ -60,7 +63,7 @@ class TestNUTS(object):
         samples = np.asarray(samples).flatten()
         mean = np.mean(samples)
         var = np.sum((samples - mean) ** 2) / (len(samples) - 1)
-        npt.assert_allclose(var, cov, atol=1e-8, rtol=1e-8) # for one variable
+        npt.assert_allclose(var, cov, atol=1e-8, rtol=1e-8)  # for one variable
 
 
 if __name__ == "__main__":
