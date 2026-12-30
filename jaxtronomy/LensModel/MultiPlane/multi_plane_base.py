@@ -315,6 +315,8 @@ class MultiPlaneBase(ProfileListBase):
         x = jnp.zeros_like(alpha_x)
         y = jnp.zeros_like(alpha_y)
 
+        z_lens_last = 0
+        T_z_last = 0
         for i, index in enumerate(self._sorted_redshift_index):
             z_lens = self._lens_redshift_list[index]
             if z_lens <= z_stop:
@@ -340,16 +342,24 @@ class MultiPlaneBase(ProfileListBase):
                 )
 
                 dt_grav += dt_grav_new
-        T_ij = T_ij_end
-        x_new, y_new, alpha_x, alpha_y = self._ray_step(x, y, alpha_x, alpha_y, T_ij)
-        T_j = T_z_stop
-        T_i = self._T_z_list[i]
-        beta_i_x, beta_i_y = x / T_i, y / T_i
-        beta_j_x, beta_j_y = x_new / T_j, y_new / T_j
-        dt_geo_new = self._geometrical_delay(
-            beta_i_x, beta_i_y, beta_j_x, beta_j_y, T_i, T_j, T_ij
-        )
-        dt_geo += dt_geo_new
+                z_lens_last = z_lens
+                T_z_last = self._T_z_list[i]
+        # there is no geometric delay without a lens plane in front of the source or when
+        # the last lens plane is at the redshift of the source
+        # NOTE: T_ij_end can be traced by jax, so the redshifts are compared instead
+        if T_z_last > 0 and z_lens_last < z_stop:
+            T_ij = T_ij_end
+            x_new, y_new, alpha_x, alpha_y = self._ray_step(
+                x, y, alpha_x, alpha_y, T_ij
+            )
+            T_j = T_z_stop
+            T_i = T_z_last
+            beta_i_x, beta_i_y = x / T_i, y / T_i
+            beta_j_x, beta_j_y = x_new / T_j, y_new / T_j
+            dt_geo_new = self._geometrical_delay(
+                beta_i_x, beta_i_y, beta_j_x, beta_j_y, T_i, T_j, T_ij
+            )
+            dt_geo += dt_geo_new
         return dt_geo, dt_grav
 
     # This function is called in the init outside of JIT
