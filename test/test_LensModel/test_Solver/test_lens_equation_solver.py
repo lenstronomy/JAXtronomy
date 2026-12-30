@@ -1,7 +1,9 @@
 __author__ = "sibirrer"
 
+import numpy as np
 import numpy.testing as npt
 import pytest
+from astropy.cosmology import FlatLambdaCDM
 from lenstronomy.LensModel.Solver.lens_equation_solver import (
     LensEquationSolver as LensEquationSolver_ref,
 )
@@ -230,6 +232,33 @@ class TestLensEquationSolver(object):
             magnification_limit=0.01,
             solver="analytical",
         )
+
+    def test_deflectors_at_different_redshifts(self):
+        # f_xy and f_yx differ when the deflectors are in different planes
+        lens_model = LensModel(
+            ["SIS", "SIS"],
+            lens_redshift_list=[0.5, 1.0],
+            z_source=1.5,
+            multi_plane=True,
+            cosmo=FlatLambdaCDM(H0=70, Om0=0.6),
+        )
+        kwargs_lens = [
+            {"theta_E": 1.0, "center_x": 0, "center_y": 0},
+            {"theta_E": 0.3, "center_x": 0.2, "center_y": 0},
+        ]
+        x_source, y_source = 0.103, 0.047
+
+        x_image, y_image = LensEquationSolver(lens_model).image_position_from_source(
+            x_source, y_source, kwargs_lens
+        )
+
+        # roots of the lens equation found with scipy.optimize.fsolve
+        order = np.argsort(x_image)
+        npt.assert_allclose(x_image[order], [0.10967, 0.55173, 0.79099], atol=1e-4)
+        npt.assert_allclose(y_image[order], [1.33404, -1.15479, -0.12583], atol=1e-4)
+        beta_x, beta_y = lens_model.ray_shooting(x_image, y_image, kwargs_lens)
+        npt.assert_allclose(beta_x, x_source, atol=1e-8)
+        npt.assert_allclose(beta_y, y_source, atol=1e-8)
 
 
 if __name__ == "__main__":
