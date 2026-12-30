@@ -371,6 +371,37 @@ class TestMultiPlane(object):
         npt.assert_allclose(dt_geo, dt_geo_ref, atol=1e-8, rtol=1e-8)
         npt.assert_allclose(dt_grav, dt_grav_ref, atol=1e-8, rtol=1e-8)
 
+    @pytest.mark.parametrize(
+        "lens_redshift_list",
+        [
+            [0.5, 1.5],  # behind the source
+            [0.5, 0.8, 1.5, 2.0],
+            [0.5, 1.0],  # at the redshift of the source
+            [0.5, 1.0, 1.5],
+            [1.5],  # no deflector in front of the source
+            [1.0],
+            [],
+        ],
+    )
+    def test_arrival_time_deflector_not_in_front(self, lens_redshift_list):
+        kwargs_model = {
+            "z_source": 1.0,
+            "z_source_convention": 2.5,
+            "lens_model_list": ["SIS"] * len(lens_redshift_list),
+            "lens_redshift_list": lens_redshift_list,
+        }
+        kwargs_lens = [
+            {"theta_E": 1.0, "center_x": 0.0, "center_y": 0.0},
+            {"theta_E": 0.3, "center_x": 0.2, "center_y": 0.0},
+            {"theta_E": 0.2, "center_x": 0.1, "center_y": 0.0},
+            {"theta_E": 0.4, "center_x": -0.3, "center_y": 0.0},
+        ][: len(lens_redshift_list)]
+        x, y = np.array([1.1, -0.9, 0.1]), np.array([0.2, 0.1, -0.95])
+
+        dt = MultiPlane(**kwargs_model).arrival_time(x, y, kwargs_lens)
+        dt_ref = MultiPlane_ref(**kwargs_model).arrival_time(x, y, kwargs_lens)
+        npt.assert_allclose(dt, dt_ref, atol=1e-8, rtol=1e-8)
+
     def test_raises(self):
         x = np.tile(np.linspace(-5, 5, 20), 20)
         y = np.repeat(np.linspace(-5, 5, 20), 20)
